@@ -1,0 +1,80 @@
+Database versions:
+  Internal:
+    sdk_ver=36
+  External:
+    sdk_ver=36
+Packages:
+  Package [com.oplus.games] (a1b2c3):
+    userId=10123
+    pkg=Package{8f2e1d com.oplus.games}
+    codePath=/product/app/GameAssistant
+    resourcePath=/product/app/GameAssistant
+    legacyNativeLibraryDir=/product/app/GameAssistant/lib
+    primaryCpuAbi=arm64-v8a
+    secondaryCpuAbi=null
+    versionCode=11009300 minSdk=33 targetSdk=36
+    versionName=11.0.9
+    splits=[base]
+    apkSigningVersion=2
+    flags=[ SYSTEM HAS_CODE ALLOW_CLEAR_USER_DATA ]
+
+  Package [com.oplus.aiassistant] (d4e5f6):
+    userId=10177
+    pkg=Package{12ab34 com.oplus.aiassistant}
+    codePath=/product/app/AIAssistant
+    versionCode=16031002 minSdk=33 targetSdk=35
+    versionName=16.3.10
+    splits=[base]
+
+  Package [com.android.incallui] (778899):
+    userId=10001
+    pkg=Package{99aa88 com.android.incallui}
+    codePath=/system/priv-app/InCallUI
+    versionCode=17081500 minSdk=33 targetSdk=35
+    versionName=17.8.14
+    splits=[base]
+
+  Package [com.oplus.filemanager] (c0ffee):
+    userId=10155
+    pkg=Package{55dd44 com.oplus.filemanager}
+    codePath=/product/app/FileManager
+    versionCode=15900011 minSdk=33 targetSdk=35
+    versionName=15.9.0
+    splits=[base]
+
+  Package [com.oplus.screenrecorder] (b33f00):
+    userId=10190
+    pkg=Package{77cc11 com.oplus.screenrecorder}
+    codePath=/product/app/ScreenRecorder
+    versionCode=10030 minSdk=33 targetSdk=35
+    versionName=1.0.3
+    splits=[base]
+
+  Package [com.google.android.gms] (123456):
+    userId=10099
+    pkg=Package{4545ff com.google.android.gms}
+    codePath=/product/priv-app/GmsCore
+    versionCode=261234056 minSdk=34 targetSdk=36
+    versionName=26.12.34 (260400-123456789)
+    splits=[base]
+
+  Package [com.android.settings] (abcdef):
+    userId=1000
+    pkg=Package{3311aa com.android.settings}
+    codePath=/system/priv-app/Settings
+    versionCode=17000100 minSdk=33 targetSdk=35
+    versionName=17.0.1
+    splits=[base]
+
+Hidden system packages:
+  Package [com.oplus.games] (a1b2c3):
+    userId=10123
+    pkg=Package{8f2e1d com.oplus.games}
+    codePath=/product/app/GameAssistant
+    versionCode=11009300 minSdk=33 targetSdk=36
+    splits=[base]
+
+Dexopt state:
+  [com.oplus.games]
+    path: /product/app/GameAssistant/base.apk
+    arm64: [status=speed-profile]

@@ -1,0 +1,17 @@
+{
+  "name": "oplus-check",
+  "version": "0.1.0",
+  "description": "Compara apps de sistema instalados em OPPO/OnePlus/realme (ColorOS/OxygenOS) com as versões publicadas em canais de referência",
+  "type": "module",
+  "bin": {
+    "oplus-check": "./src/cli.js"
+  },
+  "engines": {
+    "node": ">=21"
+  },
+  "scripts": {
+    "selftest": "node test/selftest.mjs"
+  },
+  "license": "MIT",
+  "private": true
+}
