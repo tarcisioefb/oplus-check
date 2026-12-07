@@ -23,6 +23,8 @@ t('comparação numérica de versões', () => {
   assert.equal(compareVersions('16.3.12_beta', '16.3.11'), 1);
   assert.equal(compareVersions('16.3.12_20260101', '16.3.12'), 0);
   assert.equal(compareVersions('17.8.14 (17081400)', '17.8.15'), -1);
+  assert.equal(compareVersions('17.1.5-6c6e33c', '17.1.5'), 0);
+  assert.equal(compareVersions('17.5.19_5e0068b_20261101', '17.5.18'), 1);
   assert.equal(compareVersions(null, '1.0'), -1);
 });
 

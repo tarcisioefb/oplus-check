@@ -108,8 +108,10 @@ export async function deviceInfo(serial) {
     'ro.product.marketname',
     'ro.vendor.oplus.market.name',
     'ro.product.device',
+    'ro.build.display.id',
     'ro.build.version.release',
     'ro.build.version.oplusrom',
+    'ro.build.version.oplusrom.display',
     'ro.build.version.ota',
     'ro.oplus.region',
     'ro.vendor.oplus.region',
@@ -129,16 +131,37 @@ export async function deviceInfo(serial) {
     out['persist.sys.oplus.region'] ||
     out['ro.oppo.regionmark'] ||
     '';
+  const displayId = out['ro.build.display.id'] || '';
+  const romRegion = regionFromBuild(displayId, out['ro.build.version.ota'] || '');
   return {
     model: out['ro.product.marketname'] || out['ro.vendor.oplus.market.name'] || out['ro.product.model'],
     code: out['ro.product.model'],
     device: out['ro.product.device'],
     android: out['ro.build.version.release'],
-    coloros: out['ro.build.version.oplusrom'] || out['ro.build.version.ota'],
-    region: normalizeRegion(rawRegion),
+    coloros:
+      out['ro.build.version.oplusrom.display'] || out['ro.build.version.oplusrom'] || out['ro.build.version.ota'],
+    // Região da ROM manda: `persist.sys.oplus.region` é só a região configurada
+    // (usada pra idioma/loja) e não indica de onde o build veio.
+    region: romRegion || normalizeRegion(rawRegion),
+    romRegion,
+    configuredRegion: normalizeRegion(rawRegion),
+    displayId,
     rawRegion,
     props: out,
   };
+}
+
+/**
+ * Deduz a variante do build a partir do display id / OTA.
+ * EX01/EEA -> global, CN01 -> China, IN -> Índia.
+ */
+export function regionFromBuild(displayId = '', ota = '') {
+  const text = `${displayId} ${ota}`.toUpperCase();
+  if (/\(CN\d+\)|\bCN01\b|_CN_|CHINA/.test(text)) return 'CN';
+  if (/EEA|EUEX|\(EU\d+\)/.test(text)) return 'EEA';
+  if (/\(IN\d+\)|\bIN01\b|INDIA/.test(text)) return 'IN';
+  if (/\(EX\d+\)|\bEX01\b|GLOBAL|GLB/.test(text)) return 'GLO';
+  return null;
 }
 
 function normalizeRegion(value) {

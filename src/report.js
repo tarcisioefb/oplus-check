@@ -74,6 +74,7 @@ export function renderTable(rows, { wide = false, color = true } = {}) {
     { key: 'published', title: 'PUBLICADO', max: 18 },
     { key: 'region', title: 'REGIÃO', max: 7 },
     { key: 'status', title: 'SITUAÇÃO', max: 14 },
+    { key: 'note', title: 'NOTA', max: 16 },
   ];
 
   const cells = rows.map((row) => ({
@@ -82,6 +83,7 @@ export function renderTable(rows, { wide = false, color = true } = {}) {
     installed: row.installed || '—',
     published: row.published || '—',
     region: row.region || '—',
+    note: row.note || '',
   }));
 
   const widths = columns.map((col) =>

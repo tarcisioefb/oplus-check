@@ -55,6 +55,7 @@ FILTRO
 FONTES
   --source both|telegram|apkmirror|none   (padrão: both)
   --pages <n>                profundidade do histórico do Telegram (padrão: 20)
+  --region <tag>             força a região usada no cruzamento (GLO, EEA, IN, CN…)
   --apk-max <n>              máx. de consultas ao APKMirror por execução (padrão: 25)
   --reader on|off            fallback de leitura via r.jina.ai quando o APKMirror bloqueia (padrão: on)
   --refresh                  ignora cache (6h)
@@ -75,22 +76,29 @@ EXEMPLOS
 
 function parseArgs(argv) {
   const opts = { pages: 20, apkMax: 25, source: 'both', color: true, onlyOutdated: false, wide: false };
+  const args = [...argv];
+  // Subcomando: `oplus-check pair <ip:porta> --code 123456`
+  if (args[0] === 'pair') {
+    if (!args[1]) throw new Error('uso: oplus-check pair <ip:porta> --code <6 dígitos>');
+    opts.pair = args[1];
+    args.splice(0, 2);
+  }
   const takesValue = new Set([
     'device', 'serial', 'pair', 'code', 'from-file', 'save-dump', 'filter',
-    'source', 'pages', 'apk-max', 'reader',
+    'source', 'pages', 'apk-max', 'reader', 'region',
   ]);
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
     if (!arg.startsWith('-')) continue;
     const name = arg.replace(/^--?/, '');
     if (name === 'h' || name === 'help') { opts.help = true; continue; }
     if (name === 'json' || name === 'csv' || name === 'md') {
-      const next = argv[i + 1];
+      const next = args[i + 1];
       opts[name] = next && !next.startsWith('-') ? (i++, next) : true;
       continue;
     }
     if (!takesValue.has(name)) { opts[name] = true; continue; }
-    const value = argv[i + 1];
+    const value = args[i + 1];
     if (value == null) throw new Error(`--${name} precisa de um valor`);
     opts[name] = value;
     i += 1;
@@ -209,7 +217,7 @@ async function main() {
   const gaps = [];
   for (const rec of filtered) {
     const entries = index?.byPackage?.[rec.pkg] || [];
-    const best = pickBest(entries, device.region);
+    const best = pickBest(entries, opts.region || device.region);
     if (best) {
       const cmp = rec.versionName ? compareVersions(rec.versionName, best.version) : null;
       rows.push({
@@ -333,7 +341,17 @@ async function main() {
 
   if (!opts.json && !opts.csv && !opts.md) {
     const who = device.model || (opts['from-file'] ? 'dumpsys local' : 'aparelho');
-    const header = [who, device.coloros && `ColorOS ${device.coloros}`, device.android && `Android ${device.android}`, device.region && `região ${device.region}`]
+    const lang = device.configuredRegion && device.configuredRegion !== device.region
+      ? `, idioma ${device.configuredRegion}`
+      : '';
+    const header = [
+      who,
+      device.device && device.device !== who ? device.device : null,
+      device.coloros && `ColorOS ${device.coloros}`,
+      device.displayId || null,
+      device.android && `Android ${device.android}`,
+      device.region && `região ${device.region}${lang}`,
+    ]
       .filter(Boolean)
       .join(' · ');
     process.stdout.write(`${header}\n\n`);

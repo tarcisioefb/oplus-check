@@ -74,6 +74,7 @@ Sem aparelho por perto:
 | `--filter <regex>` | regex de pacotes (padrão: `com.oplus/coloros/heytap/oneplus/realme` + core Android) |
 | `--all` | todos os pacotes com versão |
 | `--source both\|telegram\|apkmirror\|none` | fontes de comparação (padrão `both`) |
+| `--region <tag>` | força a região do cruzamento (`GLO`, `EEA`, `IN`, `CN`) |
 | `--pages <n>` | profundidade do histórico do Telegram (padrão 20 ≈ alguns meses) |
 | `--apk-max <n>` | limite de consultas ao APKMirror por execução (padrão 25) |
 | `--reader on\|off` | usa `r.jina.ai` quando o APKMirror bloqueia a leitura (padrão `on`) |
@@ -95,6 +96,18 @@ neste tipo de cliente; o módulo espaça as chamadas e, quando a página vem blo
 `r.jina.ai` como leitor — **isso é um salto por terceiro** (só o nome do pacote é enviado).
 Desligue com `--reader off`. Pacotes não encontrados ficam em cache por 24h para não repetir
 a consulta lenta.
+
+## Região: ROM ≠ idioma
+
+O ColorOS guarda duas coisas diferentes:
+
+- `persist.sys.oplus.region` — região **configurada** (idioma/loja). Um aparelho europeu com
+  idioma português mostra `BR` aqui.
+- `ro.build.display.id` — a **variante do build**, que é o que importa pra casar versão:
+  `CPH2791_17.0.1.201(EX01)` = build global (`EX`), `(CN01)` = China, EEA/`(EU..)` = Europa.
+
+O script usa a variante do build (`GLO`/`EEA`/`IN`/`CN`) para escolher qual versão publicada
+comparar, mostra a região configurada à parte no cabeçalho, e aceita `--region` pra forçar.
 
 ## Como interpretar
 - **defasado** — existe versão mais nova publicada numa das fontes.
