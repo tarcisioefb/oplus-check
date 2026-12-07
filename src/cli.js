@@ -14,6 +14,7 @@ import {
   dumpPackageText,
   parsePackageDump,
   filterRecords,
+  launcherPackages,
 } from './device.js';
 import { compareVersions, pickBest, statusFrom } from './version.js';
 import { renderTable, renderCsv, renderMarkdown, renderJson, displayWidth } from './report.js';
@@ -51,6 +52,7 @@ CONEXÃO
 FILTRO
   --filter <regex>           regex de pacotes (padrão: com.oplus/coloros/heytap/oneplus/realme + core)
   --all                      todos os pacotes com versão (inclusive com.android.*)
+  --all-apps                 ignora o filtro de "fit" (mostra CN/IN e serviços internos)
 
 FONTES
   --source both|telegram|apkmirror|none   (padrão: both)
@@ -160,12 +162,27 @@ async function resolveDevice(opts) {
   return serial;
 }
 
-function buildTelegramIndexSafe(opts) {
+function normalizeRegionArg(value) {
+  const tag = String(value || '').trim().toUpperCase();
+  if (!tag) return null;
+  if (['EU', 'EEA', 'UE', 'EUROPE', 'EUROPA'].includes(tag)) return 'EEA';
+  if (['GLO', 'GLOBAL', 'GLB', 'EX'].includes(tag)) return 'GLO';
+  if (['CN', 'CHINA'].includes(tag)) return 'CN';
+  if (['IN', 'INDIA', 'ÍNDIA'].includes(tag)) return 'IN';
+  return tag;
+}
+
+const REGION_LABEL = { EEA: 'EU', GLO: 'global', CN: 'China', IN: 'Índia' };
+const regionLabel = (tag) => (tag ? REGION_LABEL[tag] || tag : '?');
+
+function buildTelegramIndexSafe(opts, forceRefresh = false) {
+  if (forceRefresh) log('ROM mudou desde a última leitura: índice do Telegram será atualizado');
   return import('./telegram.js')
     .then(({ buildIndex }) =>
       buildIndex({
         pages: opts.pages,
         cacheFile: join(CACHE_DIR, 'telegram.json'),
+        refresh: !!opts.refresh || forceRefresh,
         log,
       }),
     )
@@ -185,21 +202,53 @@ async function main() {
 
   let rawDump;
   let device = {};
+  let launchers = null;
+  let romChanged = false;
+  let config = readJson(CONFIG_FILE, {});
+  const explicitRegion = normalizeRegionArg(opts.region);
+  if (opts.region && String(opts.region).toLowerCase() === 'auto') {
+    if (config.region) {
+      config = { ...config };
+      delete config.region;
+      writeJsonAtomic(CONFIG_FILE, config);
+    }
+    log('região volta a ser detectada a cada conexão (build + país)');
+  } else if (explicitRegion && explicitRegion !== config.region) {
+    config = { ...config, region: explicitRegion };
+    writeJsonAtomic(CONFIG_FILE, config);
+    log(`região fixada em ${regionLabel(explicitRegion)} (salvo em .cache/config.json)`);
+  }
 
   if (opts['from-file']) {
     rawDump = readFileSync(opts['from-file'], 'utf8');
     const meta = readJson(join(CACHE_DIR, 'device.json'), {});
     device = meta.device || {};
+    launchers = meta.launchers ? new Set(meta.launchers) : null;
   } else {
     const serial = await resolveDevice(opts);
     device = await deviceInfo(serial);
     log(`aparelho: ${device.model || serial}${device.coloros ? ` · ColorOS ${device.coloros}` : ''} · região ${device.region || '?'}`);
+    config = readJson(CONFIG_FILE, {});
+    romChanged = !!config.lastBuild && !!device.displayId && config.lastBuild !== device.displayId;
+    if (romChanged) log(`build mudou desde a última leitura: ${config.lastBuild} → ${device.displayId}`);
     rawDump = await dumpPackageText(serial);
+    launchers = await launcherPackages(serial);
+    if (launchers) log(`${launchers.size} apps com ícone na tela inicial/gaveta (filtro de "fit")`);
     if (opts['save-dump']) {
       writeFileSync(opts['save-dump'], rawDump);
       log(`dumpsys salvo em ${opts['save-dump']}`);
     }
-    writeJsonAtomic(join(CACHE_DIR, 'device.json'), { device, savedAt: new Date().toISOString() });
+    writeJsonAtomic(join(CACHE_DIR, 'device.json'), {
+      device,
+      launchers: launchers ? [...launchers] : null,
+      savedAt: new Date().toISOString(),
+    });
+    writeJsonAtomic(CONFIG_FILE, {
+      ...config,
+      lastBuild: device.displayId,
+      lastRom: device.coloros,
+      lastSeen: new Date().toISOString(),
+    });
   }
 
   const records = parsePackageDump(rawDump);
@@ -209,19 +258,22 @@ async function main() {
 
   let index = null;
   if (opts.source === 'both' || opts.source === 'telegram') {
-    index = await buildTelegramIndexSafe(opts);
+    index = await buildTelegramIndexSafe(opts, romChanged);
     if (index) log(`índice Telegram: ${Object.keys(index.byPackage || {}).length} pacotes`);
   }
+
+  const region = explicitRegion || config.region || device.region || null;
+  log(`região usada no cruzamento: ${regionLabel(region)}${device.romRegion ? ` (build ${device.romRegion === 'EEA' ? 'EU/EEA' : device.romRegion})` : ''}`);
 
   const rows = [];
   const gaps = [];
   for (const rec of filtered) {
     const entries = index?.byPackage?.[rec.pkg] || [];
-    const best = pickBest(entries, opts.region || device.region);
+    const best = pickBest(entries, region);
     const overall = pickBest(entries, null);
     if (best) {
       const cmp = rec.versionName ? compareVersions(rec.versionName, best.version) : null;
-      const regionNote = best.region && device.region && best.region !== device.region ? `só ${best.region}` : '';
+      const regionNote = best.region && region && best.region !== region ? `só ${best.region}` : '';
       const newerNote =
         overall &&
         compareVersions(overall.version, best.version) > 0 &&
@@ -258,8 +310,10 @@ async function main() {
       const t = misses[pkg];
       return t && Date.now() - Date.parse(t) < 24 * 60 * 60 * 1000;
     };
-    const lookable = gaps.filter((r) => vendorOk.test(r.pkg));
-    const skipped = gaps.filter((r) => !vendorOk.test(r.pkg));
+    // Serviço interno sem ícone não está no APKMirror: nem consulta.
+    const hasIcon = (pkg) => !launchers || launchers.has(pkg);
+    const lookable = gaps.filter((r) => vendorOk.test(r.pkg) && hasIcon(r.pkg));
+    const skipped = gaps.filter((r) => !lookable.includes(r));
     const knownMiss = lookable.filter((r) => !opts.refresh && missedRecently(r.pkg));
     const slice = lookable.filter((r) => opts.refresh || !missedRecently(r.pkg)).slice(0, opts.apkMax);
     log(`Telegram não tem ${gaps.length} pacote(s); consultando APKMirror para ${slice.length}${knownMiss.length ? ` (${knownMiss.length} já sabidamente ausentes, em cache)` : ''}…`);
@@ -315,20 +369,65 @@ async function main() {
   }
 
   const order = { defasado: 0, 'à frente': 1, atualizado: 2, 'sem referência': 3 };
-  rows.sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9) || a.pkg.localeCompare(b.pkg));
+  const matched = rows.filter((r) => r.status !== 'sem referência');
+  const ahead = matched.filter((r) => r.status === 'à frente').length;
+  if (!opts.refresh && matched.length >= 10 && ahead / matched.length > 0.3) {
+    log(`${ahead}/${matched.length} apps estão à frente do índice publicado — ele pode estar velho; rode com --refresh`);
+  }
 
-  const visible = opts.onlyOutdated ? rows.filter((r) => r.status === 'defasado') : rows;
+  // Escopo: separa o que serve pro build do aparelho do que é ruído.
+  const globalish = (tag) => ['EEA', 'EU', 'GLO', 'GLOBAL', 'EX'].includes(String(tag || '').toUpperCase());
+  const compatible = (pubRegion) => {
+    if (!pubRegion || !region) return true;
+    const a = String(pubRegion).toUpperCase();
+    const b = String(region).toUpperCase();
+    return a === b || (globalish(a) && globalish(b));
+  };
+  for (const row of rows) {
+    if (row.published) {
+      row.scope = compatible(row.region) ? 'fit' : 'other-region';
+    } else {
+      row.scope = launchers && !launchers.has(row.pkg) ? 'internal' : 'noref';
+    }
+  }
+
+  const scopeRank = { fit: 0, 'other-region': 1, noref: 2, internal: 3 };
+  rows.sort(
+    (a, b) =>
+      scopeRank[a.scope] - scopeRank[b.scope] ||
+      (order[a.status] ?? 9) - (order[b.status] ?? 9) ||
+      a.pkg.localeCompare(b.pkg),
+  );
+
+  const showAll = !!opts['all-apps'];
+  const fitRows = rows.filter((r) => r.scope === 'fit');
+  const noRefRows = rows.filter((r) => r.scope === 'noref');
+  const otherRegion = rows.filter((r) => r.scope === 'other-region');
+  const internal = rows.filter((r) => r.scope === 'internal');
+
+  const visible = showAll
+    ? opts.onlyOutdated
+      ? rows.filter((r) => r.status === 'defasado')
+      : rows
+    : (opts.onlyOutdated ? fitRows.filter((r) => r.status === 'defasado') : fitRows);
   const meta = {
     title: 'Apps de sistema OPPO/ColorOS',
     model: device.model,
     coloros: device.coloros,
     android: device.android,
-    region: device.region,
+    region,
     generatedAt: new Date().toISOString(),
     sources: {
       telegram: index ? `${Object.keys(index.byPackage || {}).length} pacotes` : null,
       apkmirror: rows.some((r) => r.source === 'apkmirror') ? 'consultas pontuais' : null,
     },
+    scopes: {
+      fit: fitRows.length,
+      'other-region': otherRegion.length,
+      noref: noRefRows.length,
+      internal: internal.length,
+    },
+    appsWithIcon: launchers ? launchers.size : null,
   };
 
   if (opts.json) {
@@ -357,8 +456,9 @@ async function main() {
       device.device && device.device !== who ? device.device : null,
       device.coloros && `ColorOS ${device.coloros}`,
       device.displayId || null,
+      device.country && `país ${device.country}`,
       device.android && `Android ${device.android}`,
-      device.region && `região ${device.region}${lang}`,
+      region && `região ${regionLabel(region)}${lang}`,
     ]
       .filter(Boolean)
       .join(' · ');
@@ -371,8 +471,19 @@ async function main() {
     process.stdout.write(
       `\n${Object.entries(counts).map(([k, v]) => `${k}: ${v}`).join('  ·  ')}\n`,
     );
-    if (!opts.onlyOutdated && counts['sem referência']) {
-      process.stdout.write('(sem referência = não achei versão publicada nas fontes consultadas)\n');
+    if (!showAll && noRefRows.length && !opts.onlyOutdated) {
+      const names = noRefRows.slice(0, 8).map((r) => r.name || r.pkg.replace(/^com\.[^.]+\./, ''));
+      process.stdout.write(
+        `Sem versão publicada, mas com ícone (${noRefRows.length}): ${names.join(', ')}${
+          noRefRows.length > 8 ? '…' : ''
+        }\n`,
+      );
+    }
+    if (!showAll && (otherRegion.length || internal.length)) {
+      const bits = [];
+      if (otherRegion.length) bits.push(`${otherRegion.length} só em CN/IN (não aplicável)`);
+      if (internal.length) bits.push(`${internal.length} serviços internos sem versão publicada`);
+      process.stdout.write(`Ocultos: ${bits.join(' · ')} — use --all-apps para ver\n`);
     }
   }
 

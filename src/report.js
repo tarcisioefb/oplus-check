@@ -118,7 +118,7 @@ function csvEscape(value) {
   return /[",\n;]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-const CSV_COLUMNS = ['pkg', 'name', 'installed', 'installedCode', 'published', 'publishedDate', 'region', 'source', 'status', 'note', 'url'];
+const CSV_COLUMNS = ['pkg', 'name', 'installed', 'installedCode', 'published', 'publishedDate', 'region', 'source', 'scope', 'status', 'note', 'url'];
 
 export function renderCsv(rows) {
   const head = CSV_COLUMNS.join(',');
@@ -137,13 +137,13 @@ export function renderMarkdown(rows, meta = {}) {
     lines.push(`**Aparelho:** ${bits}`, '');
   }
   if (meta.generatedAt) lines.push(`Gerado em ${meta.generatedAt}`, '');
-  lines.push('| Pacote | App | Instalado | Publicado | Região | Situação | Fonte |');
-  lines.push('| --- | --- | --- | --- | --- | --- | --- |');
+  lines.push('| Pacote | App | Instalado | Publicado | Região | Situação | Escopo | Fonte |');
+  lines.push('| --- | --- | --- | --- | --- | --- | --- | --- |');
   for (const row of rows) {
     lines.push(
       `| \`${row.pkg}\` | ${row.name || '—'} | ${row.installed || '—'} | ${
         row.published ? `[${row.published}](${row.url || '#'})` : '—'
-      } | ${row.region || '—'} | ${row.status}${row.note ? ` (${row.note})` : ''} | ${row.source || '—'} |`,
+      } | ${row.region || '—'} | ${row.status}${row.note ? ` (${row.note})` : ''} | ${row.scope || '—'} | ${row.source || '—'} |`,
     );
   }
   const counts = rows.reduce((acc, row) => {

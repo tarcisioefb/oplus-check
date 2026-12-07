@@ -73,6 +73,7 @@ Sem aparelho por perto:
 | `--pair <ip:porta> --code <6 dígitos>` | pareia (porta de pareamento) |
 | `--filter <regex>` | regex de pacotes (padrão: `com.oplus/coloros/heytap/oneplus/realme` + core Android) |
 | `--all` | todos os pacotes com versão |
+| `--all-apps` | mostra também CN/IN e serviços internos (desliga o filtro de fit) |
 | `--source both\|telegram\|apkmirror\|none` | fontes de comparação (padrão `both`) |
 | `--region <tag>` | força a região do cruzamento (`GLO`, `EEA`, `IN`, `CN`) |
 | `--pages <n>` | profundidade do histórico do Telegram (padrão 20 ≈ alguns meses) |
@@ -96,6 +97,31 @@ neste tipo de cliente; o módulo espaça as chamadas e, quando a página vem blo
 `r.jina.ai` como leitor — **isso é um salto por terceiro** (só o nome do pacote é enviado).
 Desligue com `--reader off`. Pacotes não encontrados ficam em cache por 24h para não repetir
 a consulta lenta.
+
+## Filtro de fit (padrão)
+
+Só entra na tabela o que faz sentido pra sua build. Cada pacote recebe um escopo:
+
+| Escopo | Como é decidido | Aparece por padrão |
+| --- | --- | --- |
+| `fit` | versão publicada existe e é compatível com a região do aparelho (global/EU) | sim |
+| `other-region` | versão publicada só existe em CN/IN | não |
+| `noref` | sem versão publicada, mas o app tem ícone (é app de verdade) | listado embaixo |
+| `internal` | sem versão publicada e sem launcher (serviço/plugin do sistema) | não |
+
+"Tem ícone" não é chute por nome: é uma consulta única ao aparelho
+(`cmd package query-activities ... LAUNCHER`) que devolve os pacotes com entrada de launcher.
+Serviços internos (`com.oplus.ndsf`, `nfcengineertest`, `pantanal.ums`…) ficam de fora do relatório
+e também não são consultados no APKMirror — o que deixa a execução em poucos segundos.
+
+Pra ver tudo: `--all-apps`. O JSON/CSV sempre trazem o campo `scope`, então dá pra filtrar fora.
+
+## A cada conexão
+
+A versão do sistema é lida do aparelho toda vez (nada de cache de ROM). Se o `ro.build.display.id`
+mudou desde a última execução, o script **força a atualização do índice** antes de comparar — é assim
+que um OTA novo não vira uma tabela inteira de "à frente". Se mesmo assim mais de 30% dos apps
+aparecerem à frente, ele avisa que o índice pode estar velho e sugere `--refresh`.
 
 ## Região: ROM ≠ idioma
 

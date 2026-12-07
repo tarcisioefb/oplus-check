@@ -118,6 +118,8 @@ export async function deviceInfo(serial) {
     'ro.build.region',
     'persist.sys.oplus.region',
     'ro.oppo.regionmark',
+    'persist.sys.remove.region.apk',
+    'persist.sys.locale',
   ];
   const out = {};
   for (const prop of props) {
@@ -132,7 +134,8 @@ export async function deviceInfo(serial) {
     out['ro.oppo.regionmark'] ||
     '';
   const displayId = out['ro.build.display.id'] || '';
-  const romRegion = regionFromBuild(displayId, out['ro.build.version.ota'] || '');
+  const country = (out['persist.sys.remove.region.apk'] || '').trim().toUpperCase() || null;
+  const romRegion = regionFromBuild(displayId, out['ro.build.version.ota'] || '', country);
   return {
     model: out['ro.product.marketname'] || out['ro.vendor.oplus.market.name'] || out['ro.product.model'],
     code: out['ro.product.model'],
@@ -145,22 +148,35 @@ export async function deviceInfo(serial) {
     region: romRegion || normalizeRegion(rawRegion),
     romRegion,
     configuredRegion: normalizeRegion(rawRegion),
+    country,
+    locale: out['persist.sys.locale'] || null,
     displayId,
     rawRegion,
     props: out,
   };
 }
 
+/** ISO-2 de países europeus (UE + EFTA + UK): builds `EX` nesses casos são EEA. */
+export const EU_COUNTRIES = new Set([
+  'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE',
+  'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE',
+  'IS', 'LI', 'NO', 'CH', 'GB',
+]);
+
 /**
- * Deduz a variante do build a partir do display id / OTA.
- * EX01/EEA -> global, CN01 -> China, IN -> Índia.
+ * Deduz a variante do build a partir do display id / OTA / país de venda.
+ * EX01 -> global (EEA se o país for europeu), CN01 -> China, IN -> Índia.
  */
-export function regionFromBuild(displayId = '', ota = '') {
+export function regionFromBuild(displayId = '', ota = '', country = null) {
   const text = `${displayId} ${ota}`.toUpperCase();
   if (/\(CN\d+\)|\bCN01\b|_CN_|CHINA/.test(text)) return 'CN';
   if (/EEA|EUEX|\(EU\d+\)/.test(text)) return 'EEA';
   if (/\(IN\d+\)|\bIN01\b|INDIA/.test(text)) return 'IN';
-  if (/\(EX\d+\)|\bEX01\b|GLOBAL|GLB/.test(text)) return 'GLO';
+  if (/\(EX\d+\)|\bEX01\b|GLOBAL|GLB/.test(text)) {
+    return country && EU_COUNTRIES.has(country) ? 'EEA' : 'GLO';
+  }
+  // Sem marcador no build: se o país de venda é europeu, assume EEA.
+  if (country && EU_COUNTRIES.has(country)) return 'EEA';
   return null;
 }
 
@@ -174,8 +190,23 @@ function normalizeRegion(value) {
   return v.slice(0, 6);
 }
 
-/** Raw `dumpsys package` text. */
-export async function dumpPackageText(serial) {
+/** Pacotes que têm entrada de launcher (app "de verdade", não serviço interno). */
+export async function launcherPackages(serial) {
+  const { ok, stdout } = await run(
+    ['shell', 'cmd', 'package', 'query-activities', '--brief', '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.LAUNCHER'],
+    { serial, timeout: 30000 },
+  );
+  if (!ok) return null;
+  const set = new Set();
+  for (const line of stdout.split('\n')) {
+    const entry = line.trim();
+    const m = entry.match(/^([A-Za-z][\w.]*)\/[^\s]+$/);
+    if (m) set.add(m[1]);
+  }
+  return set.size ? set : null;
+}
+
+/** Raw `dumpsys package` text. */export async function dumpPackageText(serial) {
   const { ok, stdout, stderr } = await run(['shell', 'dumpsys', 'package'], { serial, timeout: 120000 });
   if (!ok || stdout.length < 1000) {
     throw new Error(`falha ao ler dumpsys package: ${stderr || 'saída vazia'}`);
