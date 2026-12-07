@@ -74,7 +74,7 @@ export function renderTable(rows, { wide = false, color = true } = {}) {
     { key: 'published', title: 'PUBLICADO', max: 18 },
     { key: 'region', title: 'REGIÃO', max: 7 },
     { key: 'status', title: 'SITUAÇÃO', max: 14 },
-    { key: 'note', title: 'NOTA', max: 16 },
+    { key: 'note', title: 'NOTA', max: wide ? 28 : 20 },
   ];
 
   const cells = rows.map((row) => ({

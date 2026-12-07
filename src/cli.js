@@ -218,8 +218,16 @@ async function main() {
   for (const rec of filtered) {
     const entries = index?.byPackage?.[rec.pkg] || [];
     const best = pickBest(entries, opts.region || device.region);
+    const overall = pickBest(entries, null);
     if (best) {
       const cmp = rec.versionName ? compareVersions(rec.versionName, best.version) : null;
+      const regionNote = best.region && device.region && best.region !== device.region ? `só ${best.region}` : '';
+      const newerNote =
+        overall &&
+        compareVersions(overall.version, best.version) > 0 &&
+        (!rec.versionName || compareVersions(overall.version, rec.versionName) > 0)
+          ? `${overall.region || 's/região'} ${overall.version}`
+          : '';
       rows.push({
         pkg: rec.pkg,
         name: best.appName,
@@ -232,7 +240,7 @@ async function main() {
         url: best.url,
         cmp,
         status: cmp == null ? 'sem referência' : statusFrom(cmp),
-        note: best.region && device.region && best.region !== device.region ? `só ${best.region}` : '',
+        note: [regionNote, newerNote].filter(Boolean).join(' · '),
       });
     } else {
       gaps.push(rec);
